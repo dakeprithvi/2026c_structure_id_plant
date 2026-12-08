@@ -1,0 +1,40 @@
+#!/bin/bash
+#SBATCH --job-name=vac_extr_nn
+#SBATCH --ntasks=1
+#SBATCH --cpus-per-task=1
+#SBATCH --mem=16G
+#SBATCH --time=50:00:00
+#SBATCH --array=0-39
+#SBATCH --output=log/vac_extract_nn_%A_%a.out
+#SBATCH --error=log/vac_extract_nn_%A_%a.err
+#SBATCH --mail-type=FAIL
+#SBATCH --mail-user=prithvidake@ucsb.edu
+
+# Use was made of computational facilities purchased with funds from the
+# National Science Foundation (CNS-1725797) and administered by the Center for
+# Scientific Computing (CSC). The CSC is supported by the California NanoSystems
+# Institute and the Materials Research Science and Engineering Center (MRSEC;
+# NSF DMR 2308708) at UC Santa Barbara.
+
+# two-step hybrid model: NN rate heads trained directly on the extracted rates, at the reconciled
+# concentrations (VAc_param_fit_nn_on_extract_rates.py), 20 MC seeds each:
+#   tasks 0-19 : noise-free,  lam = 1e-4 (smallest lam of the scan; the noise-free L-curve has no corner)
+#   tasks 20-39: 1 % noise,   lam = 1
+#   MC seed = task % 20
+#   writes pickle/VAc_param_fit_nn_on_extract_rates_test_<mc>_<nonoise|noise>_lam<lam>.pickle
+# Runtime: ~10 min per task (plant solve + 140 reconciling solves + 5000 AdamW + 5000 LBFGS steps).
+#
+# Prereqs on braid: VAc_meas.pickle, VAc_param_fit_extract_rates_guess.pickle,
+# VAc_collect_param_fit_extract_rates.pickle (both at the repo root), lib/VAc_struct_lib.py,
+# lib/VAc_struct_lib_rates.py, lib/utils.py (optax, optimistix, diffrax, interpax, flax in the env).
+#
+# arg signature: CASE MC NOISE LAM
+
+PYTHON=$HOME/miniconda3/envs/jax072/bin/python
+cd $SLURM_SUBMIT_DIR
+
+NOISES=(0 1)
+LAMS=(1e-4 1)
+IDX=$(( SLURM_ARRAY_TASK_ID / 20 ))
+MC=$(( SLURM_ARRAY_TASK_ID % 20 ))
+$PYTHON VAc_param_fit_nn_on_extract_rates.py test $MC ${NOISES[$IDX]} ${LAMS[$IDX]}

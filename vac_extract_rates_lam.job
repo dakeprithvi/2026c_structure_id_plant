@@ -1,0 +1,40 @@
+#!/bin/bash
+#SBATCH --job-name=vac_extr_lam
+#SBATCH --ntasks=1
+#SBATCH --cpus-per-task=5
+#SBATCH --mem=16G
+#SBATCH --time=50:00:00
+#SBATCH --array=0-19
+#SBATCH --output=log/vac_extract_rates_lam_%A_%a.out
+#SBATCH --error=log/vac_extract_rates_lam_%A_%a.err
+#SBATCH --mail-type=FAIL
+#SBATCH --mail-user=prithvidake@ucsb.edu
+
+# Use was made of computational facilities purchased with funds from the
+# National Science Foundation (CNS-1725797) and administered by the Center for
+# Scientific Computing (CSC). The CSC is supported by the California NanoSystems
+# Institute and the Materials Research Science and Engineering Center (MRSEC;
+# NSF DMR 2308708) at UC Santa Barbara.
+
+# rate extraction (Winz, Fromme & Engell workflow), lam scan, noise-free AND 1 % measurement noise
+# (replaces vac_extract_rates_lam_noise.job and vac_extract_rates_lam_nonoise.job).
+#   tasks 0-9  : noise-free,  lam = LAMS[task]
+#   tasks 10-19: 1 % noise,   lam = LAMS[task - 10]
+#   all 10 lam of the L-curve (1e-4 .. 1e5); the pickle saves the per-step-response
+#   fitting_loss_conc / fitting_loss_reg (lam divided out) -> L-curve directly from the pickles
+#   rscale from VAc_param_fit_extract_rates_guess.py ('clean' / 'noisy' entry of its pickle)
+#   writes pickle/VAc_param_fit_extract_rates_test_<nonoise|noise>_lam<lam>.pickle
+#
+# Prereqs on braid: VAc_meas.pickle, the guess pickle of VAc_param_fit_extract_rates_guess.py
+# (at the path VAc_param_fit_extract_rates.py loads it from), lib/VAc_struct_lib_rates.py,
+# lib/utils.py (optimistix, diffrax, interpax in the env).
+#
+# arg signature: CASE NOISE LAM
+
+PYTHON=$HOME/miniconda3/envs/jax072/bin/python
+cd $SLURM_SUBMIT_DIR
+
+LAMS=(1e-4 1e-3 1e-2 1e-1 1 10 100 1e3 1e4 1e5)
+NOISE=$(( SLURM_ARRAY_TASK_ID / 10 ))
+LAM=${LAMS[$(( SLURM_ARRAY_TASK_ID % 10 ))]}
+$PYTHON VAc_param_fit_extract_rates.py test $NOISE $LAM
